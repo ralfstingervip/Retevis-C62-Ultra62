@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "core/cps.h"
+#include "rtx/rtx.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -43,6 +44,24 @@ extern "C" {
 
 /** Characters of a saved channel's name, and of a zone's */
 #define MEMCH_NAME_LEN 15
+
+/** @return true for the mode of a stored channel, of a zone or the list. */
+static inline bool memch_validMode(uint8_t mode)
+{
+    switch (mode) {
+        case OPMODE_FM:
+        case OPMODE_DMR:
+        case OPMODE_M17:
+        case OPMODE_TETRA:
+        case OPMODE_NXDN:
+        case OPMODE_P25:
+        case OPMODE_YSF:
+        case OPMODE_DSTAR:
+            return true;
+        default:
+            return false;
+    }
+}
 
 /** Read the store from flash: at power on, before anything else here. */
 void memch_init(void);

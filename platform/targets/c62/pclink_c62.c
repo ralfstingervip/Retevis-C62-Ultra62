@@ -91,6 +91,9 @@
 #include "core/pager.h"
 #endif
 #include "hwconfig.h"
+#ifdef CONFIG_BCAST_FM
+#include "core/bcast.h"
+#endif
 
 /* The tone as the menus and the FM screen name it (ui_menu.c) */
 extern void _ui_toneName(char *buf, size_t len, uint8_t index, bool dcs,
@@ -176,6 +179,17 @@ static struct dstarStatus dstar __attribute__((section(".psram_section")));
 
 void pclink_pushSample(int16_t sample)
 {
+#ifdef CONFIG_BCAST_FM
+    /*
+     * The broadcast radio goes to the speaker without the codec, which then
+     * hears only noise: silence instead, to keep the receiver's timing. Not
+     * while the FM channel is heard, or transmitting: that is the codec's
+     */
+    struct bcastStatus bc;
+    bcast_get(&bc);
+    if (bc.state != BCAST_OFF && !bc.channelBusy)
+        sample = 0;
+#endif
     uint32_t head = ringHead;
     uint32_t tail = __atomic_load_n(&ringTail, __ATOMIC_ACQUIRE);
     if (head - tail >= RING_SAMPLES) {

@@ -319,23 +319,6 @@ bool memch_used(uint16_t slot)
     return used;
 }
 
-static bool validMode(uint8_t mode)
-{
-    switch (mode) {
-        case OPMODE_FM:
-        case OPMODE_DMR:
-        case OPMODE_M17:
-        case OPMODE_TETRA:
-        case OPMODE_NXDN:
-        case OPMODE_P25:
-        case OPMODE_YSF:
-        case OPMODE_DSTAR:
-            return true;
-        default:
-            return false;
-    }
-}
-
 bool memch_read(uint16_t slot, channel_t *ch)
 {
     if (ch == NULL)
@@ -351,7 +334,7 @@ bool memch_read(uint16_t slot, channel_t *ch)
     memset(ch, 0, sizeof(*ch));
 
     uint8_t mode = r->reserved[0] & MEMCH_M_MODE_MASK;
-    if (mode == 0 || !validMode(mode))
+    if (mode == 0 || !memch_validMode(mode))
         mode = OPMODE_FM;
 
     ch->mode = mode;
@@ -435,7 +418,7 @@ static int replaceLocked(uint16_t slot, const struct memchRecord *r)
 
 int memch_save(uint16_t slot, const channel_t *ch)
 {
-    if (ch == NULL || slot >= MEMCH_SLOTS || !validMode(ch->mode))
+    if (ch == NULL || slot >= MEMCH_SLOTS || !memch_validMode(ch->mode))
         return -1;
 
     struct memchRecord r;
