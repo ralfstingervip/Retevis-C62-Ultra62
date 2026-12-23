@@ -1310,6 +1310,22 @@ dsp_oversampling_test = executable('dsp_oversampling_test',
                                     sources : unit_test_src + ['tests/unit/dsp_oversampling.cpp'],
                                     kwargs  : unit_test_opts)
 
+dsp_fir_test = executable('dsp_fir_test',
+                          sources : ['openrtx/src/core/dsp.cpp',
+                                     'tests/unit/dsp_fir.cpp'],
+                          kwargs  : unit_test_opts)
+
+# Microphone noise gate of the vocoder's encoder, the vocoder stubbed
+dmr_gate_test = executable('dmr_gate_test',
+                           sources : ['openrtx/src/protocols/DMR/DmrTxVoice.c',
+                                      'tests/unit/dmr_gate.cpp'],
+                           kwargs  : unit_test_opts + {
+                               'c_args' : linux_c_args +
+                                   ['-DCONFIG_DMR_TX_VOICE', '-DCONFIG_DMR_VOICE',
+                                    '-DCONFIG_REMOTE_AUDIO'],
+                               'include_directories' : linux_inc +
+                                   ['lib/mbelib-neo/include']})
+
 gfx_text_test = executable('gfx_text_test',
                             sources : unit_test_src + ['tests/unit/gfx_text.cpp'],
                             kwargs  : unit_test_opts)
@@ -1396,8 +1412,10 @@ cps_image_args = linux_cpp_args + ['-DCONFIG_CHLIST',
 
 chlist_test = executable('chlist_test',
                          sources : ['openrtx/src/core/chlist.c',
+                                    'platform/drivers/CPS/cps_io_builtin.c',
                                     'tests/unit/chlist.cpp'],
                          kwargs  : unit_test_opts + {
+                             'c_args'   : chlist_c_args + ['-UCONFIG_MEMCH'],
                              'cpp_args' : ids_image_args})
 
 tetra_ids_image_test = executable('tetra_ids_image_test',
@@ -1552,6 +1570,8 @@ test('minmea conversion Test', minmea_conversion_test)
 test('UI Check Standby Test', ui_check_standby_test)
 test('M17 Packet Frame Test', m17_packet_test)
 test('DSP Oversampling Test', dsp_oversampling_test)
+test('DSP FIR Decimator Test', dsp_fir_test)
+test('Vocoder Mic Gate Test', dmr_gate_test)
 test('GFX Text Test',        gfx_text_test)
 test('TETRA Follow Test',    tetra_follow_test)
 test('APRS Test',            aprs_test)
@@ -1610,6 +1630,16 @@ if fs.exists(libtetra_dir / 'include' / 'tetra' / 'tetra.h')
                                 include_directories : [libtetra_inc, include_directories('openrtx/include')],
                                 c_args : ['-w'],
                                 dependencies : libm)
+
+    # The call shown and played: libtetra's events only
+    tetra_status_test = executable('tetra_status_test',
+                                   sources : ['openrtx/src/protocols/TETRA/TetraStatus.c',
+                                              'openrtx/src/protocols/TETRA/TetraFocus.c',
+                                              'openrtx/src/protocols/TETRA/TetraCalls.c',
+                                              'tests/unit/tetra_status.cpp'],
+                                   kwargs  : unit_test_opts + {
+                                       'include_directories' : linux_inc + [libtetra_inc]})
+    test('TETRA Status Test', tetra_status_test)
 
     # Clean: about 97 blocks/s and no bad frames. At 9 dB Es/N0, about
     # -91 dBm on a C62: about 90 blocks/s, no bad frames.
