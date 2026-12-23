@@ -547,7 +547,7 @@ const char *_ui_progKeyName(uint8_t action)
 {
     static const char *const names[PKEY_COUNT] = {
         "Default", "Torch", "Monitor", "Replay", "Scan", "Power",
-        "Mode", "Scope", "Lock", "DualW", "None"
+        "Mode", "Scope", "Lock", "DualW", "None", "Zones"
     };
     return (action < PKEY_COUNT) ? names[action] : "Default";
 }
@@ -5823,6 +5823,7 @@ static bool _ui_dtmfKey(kbd_msg_t msg)
 #endif
 
 static void _ui_modePickOpen(void);
+static bool _ui_exitStandby(long long now);
 
 #ifdef CONFIG_TORCH
 static void _ui_toggleTorch(void)
@@ -5875,6 +5876,43 @@ static void _ui_replayTrigger(bool stopOnly)
 #endif
 
 #if defined(CONFIG_TORCH) || defined(CONFIG_REPLAY)
+#ifdef CONFIG_MEMCH
+/* P1 / P2: the zone picker of Menu > Zone, or close it again */
+static void _ui_zonesKey(bool *sync_rtx)
+{
+    // Screen off: the key only lights it
+    if (_ui_exitStandby(getTick()))
+        return;
+    if (platform_getPttStatus() || (rtx_getCurrentStatus().opStatus == TX))
+        return;
+
+    if ((state.ui_screen == CHEDIT_ZONES) && ui_state.chedit_from_key) {
+        _ui_menuBack(ui_state.last_main_state);
+        state.txDisable = false;
+        *sync_rtx = true;
+        return;
+    }
+    if (((state.ui_screen != MAIN_VFO) && (state.ui_screen != MAIN_MEM))
+        || ui_state.edit_mode)
+        return;
+
+#ifdef CONFIG_SCAN
+    if (ui_state.scan_on)
+        _ui_scanStopBack(sync_rtx);
+#endif
+    macro_menu = false;
+    macro_latched = false;
+    _ui_reset_menu_anouncement_tracking();
+    ui_state.last_main_state = state.ui_screen;
+    ui_state.chedit_from_key = true;
+    ui_state.chedit_pick = true;
+    ui_state.chedit_slot = (uint16_t)(memch_zone() * MEMCH_ZONE_SLOTS);
+    state.ui_screen = CHEDIT_ZONES;
+    state.txDisable = true;
+    *sync_rtx = true;
+}
+#endif
+
 static void _ui_runProgAction(uint8_t action, bool isLong, bool *sync_rtx)
 {
     switch (action) {
@@ -5946,6 +5984,11 @@ static void _ui_runProgAction(uint8_t action, bool isLong, bool *sync_rtx)
             ui_toast(state.settings.dwEnabled ? "Dual watch on"
                                               : "Dual watch off",
                      1500, UI_TOAST_INFO);
+            break;
+        case PKEY_ZONES:
+#ifdef CONFIG_MEMCH
+            _ui_zonesKey(sync_rtx);
+#endif
             break;
         case PKEY_NONE:
         default:
@@ -8319,7 +8362,8 @@ static void _ui_cheditZonesKeys(kbd_msg_t msg, bool *sync_rtx)
     }
     else if(msg.keys & KEY_ESC)
     {
-        _ui_menuBack(MENU_TOP);
+        _ui_menuBack(ui_state.chedit_from_key ? ui_state.last_main_state
+                                              : MENU_TOP);
         return;
     }
     else
@@ -11491,12 +11535,14 @@ void ui_updateFSM(bool *sync_rtx)
 #ifdef CONFIG_MEMCH
                         case M_ZONE:
                             ui_state.chedit_pick = true;
+                            ui_state.chedit_from_key = false;
                             ui_state.chedit_slot =
                                 (uint16_t)(memch_zone() * MEMCH_ZONE_SLOTS);
                             state.ui_screen = CHEDIT_ZONES;
                             break;
                         case M_CHEDIT:
                             ui_state.chedit_pick = false;
+                            ui_state.chedit_from_key = false;
                             state.ui_screen = CHEDIT_ZONES;
                             break;
 #endif

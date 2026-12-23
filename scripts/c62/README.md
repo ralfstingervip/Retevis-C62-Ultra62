@@ -175,7 +175,9 @@ More detail:
 | Long **P2** | Instant Replay (again for older; **Red** stops) |
 
 P1 and P2 (short and long) can be changed in **Menu > Settings > Radio**:
-Torch, Monitor, Replay, Scan, Power, Mode, Scope, Lock, Dual watch or None.
+Torch, Monitor, Replay, Scan, Power, Mode, Scope, Lock, Dual watch, None or
+Zones. **Zones** opens the zone list of **Menu > Zone** from the main screen:
+**Green** picks a zone, **Red** or the same key closes it.
 
 ### Side key shortcuts
 

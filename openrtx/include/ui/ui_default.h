@@ -285,6 +285,7 @@ enum progKeyAction
     PKEY_LOCK,
     PKEY_DUAL_WATCH,
     PKEY_NONE,
+    PKEY_ZONES,                   // saved values: only add before COUNT
     PKEY_COUNT
 };
 
@@ -590,6 +591,7 @@ typedef struct ui_state_t
     char new_name[16];
     uint16_t chedit_slot;         // 0..1999: its zone is the one listed
     bool chedit_pick;             // Menu > Zone: CHEDIT_ZONES picks one
+    bool chedit_from_key;         // opened by P1 / P2: back to main
     uint8_t chedit_action;
     uint8_t chedit_row;
     bool chedit_delete_armed;
