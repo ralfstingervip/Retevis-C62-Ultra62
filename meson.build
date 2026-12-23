@@ -1451,6 +1451,14 @@ memch_test = executable('memch_test',
                         kwargs  : unit_test_opts + {
                             'c_args' : linux_c_args + ['-DCONFIG_MEMCH']})
 
+airband_test = executable('airband_test',
+                          sources : ['tests/unit/airband.cpp'],
+                          kwargs  : unit_test_opts)
+
+airband_vfo_test = executable('airband_vfo_test',
+                              sources : unit_test_src + ['tests/unit/airband_vfo.cpp'],
+                              kwargs  : unit_test_opts)
+
 tetra_calls_test = executable('tetra_calls_test',
                               sources : ['openrtx/src/protocols/TETRA/TetraCalls.c',
                                          'tests/unit/tetra_calls.cpp'],
@@ -1587,6 +1595,8 @@ test('TETRA Filter Image Test', tetra_filter_image_test,
 test('CPS Builtin Image Test', cps_builtin_image_test,
      depends : cps_builtin_image)
 test('Memory Zones Test',    memch_test)
+test('Airband Test',         airband_test)
+test('Airband VFO Test',     airband_vfo_test)
 test('TETRA Calls Test',     tetra_calls_test)
 test('TETRA Roam Test',      tetra_roam_test)
 test('Startup Sound Test',   startup_sound_test)

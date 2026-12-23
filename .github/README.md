@@ -39,6 +39,7 @@ Nothing to install.
 - Redesigned dark UI across all screens: rounded cards, cyan focus accent,
   tinted status badges, vector battery/signal/lock icons, segmented meters,
   and a new animated-style beacon splash screen.
+- AM airband receive, 108 to 137 MHz (see [Airband](#airband)).
 - FM receive and transmit, CTCSS / DCS tones, repeater shift, 12.5 / 25 kHz.
 - Monitor (open squelch) and Reverse (listen on the repeater input).
 - Time-out timer (60 / 120 / 180 s), busy channel lockout (carrier or tone).
@@ -260,6 +261,20 @@ CAN) belongs to the channel. In VFO mode the VFO is its own channel: change it
 with the main-screen keys or **Menu > Channel edit > Edit VFO**. An empty
 channel field means the built-in default (TG default; CC, RAN, NAC, DG-ID
 Any), never a value from Settings.
+
+### Airband
+
+In FM mode, any receive frequency from 108 MHz up to 137 MHz is demodulated as
+AM, and the badge says `AM` instead of `FM`. There is nothing to set: type
+118.1 in the VFO, or save a channel there. Scans, dual watch and the band
+scope work in it too.
+
+- Receive only. PTT, VOX and the PC never transmit there, in any mode.
+- CTCSS / DCS tones are ignored, the carrier squelch works as usual.
+- **Step** has 8.33 kHz, on the airband's 25 / 3 kHz raster. The display shows
+  the true frequency: channel name 118.010 is 118.00833 MHz.
+- There is no gain control made for AM: expect distortion on very strong
+  signals. The radio is rated from 137 MHz up, so it may hear less well here.
 
 ### Dual watch
 

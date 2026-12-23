@@ -12,6 +12,7 @@
 #include <interfaces/radio.h>
 #include <interfaces/delays.h>
 #include <core/utils.h>
+#include <core/airband.h>
 
 #include <algorithm>
 #include <string>
@@ -418,12 +419,20 @@ bool radio_checkRxDigitalSquelch()
     return bk4819_get_ctcss(&c62_bk4819);
 }
 
+/**
+ * The FM mode receives AM in the airband (core/airband.h).
+ */
+static bool amRx()
+{
+    return (radioMode == OPMODE_FM) && airband_isAm(config->rxFrequency);
+}
+
 void radio_enableAfOutput()
 {
     if (flatMode(radioMode))
         BK4819_SetAF(&c62_bk4819, BK4819_AF_TYPE_BYPASS);
     else
-        bk4819_set_modulation(&c62_bk4819, true);
+        bk4819_set_modulation(&c62_bk4819, !amRx());
 }
 
 void radio_disableAfOutput()
@@ -456,6 +465,11 @@ void radio_enableRx()
     } else {
         if (flatFieldsApplied)
             restoreFmFields();
+        /* Retuned with the audio on: AM or FM as the new frequency needs.
+         * With it off (0), radio_enableAfOutput() sees to it */
+        uint8_t af = (BK4819_readReg(&c62_bk4819, BK4819_REG_47) >> 8) & 0x0f;
+        if (af == BK4819_AF_TYPE_FM || af == BK4819_AF_TYPE_AM)
+            bk4819_set_modulation(&c62_bk4819, !amRx());
         bk4819_SetFilterBandwidth(&c62_bk4819, config->bandwidth);
         if (config->rxToneEn)
             setTone(config->rxTone, false);
@@ -493,8 +507,9 @@ static bool radio_txFreqAllowed(freq_t freq)
 
 void radio_enableTx()
 {
-    /* The pager mode is receive only */
-    if (config->txDisable == 1 || radioMode == OPMODE_TETRA
+    /* The pager mode and the airband are receive only */
+    if (config->txDisable == 1 || airband_isAm(config->rxFrequency)
+        || radioMode == OPMODE_TETRA
         || radioMode == OPMODE_PAGER)
         return;
 #ifndef CONFIG_P25_TX
@@ -772,7 +787,7 @@ bool radio_fastCopyToneResult(uint16_t *tone)
 
 uint16_t radio_readRxTone(void)
 {
-    if (radioStatus != RX || flatMode(radioMode))
+    if (radioStatus != RX || flatMode(radioMode) || amRx())
         return 0;
 
     uint16_t tone = 0;

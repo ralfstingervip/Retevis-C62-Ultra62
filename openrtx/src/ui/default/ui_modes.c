@@ -24,6 +24,7 @@
     || defined(CONFIG_PAGER) || defined(CONFIG_SPECTRUM) \
     || defined(CONFIG_BCAST_FM) || defined(CONFIG_FAST_COPY)
 
+#include "core/airband.h"
 #include "core/utils.h"
 #include "interfaces/delays.h"
 #include "interfaces/platform.h"
@@ -703,8 +704,9 @@ static void _ui_drawFmInfo(bool rx, bool tx)
     struct mdBadge b[5];
     size_t n = 0;
     char t[10], r[10];
+    bool am = airband_isAm(ch->rx_frequency); /* Receive only, no tones */
 
-    snprintf(b[n].text, sizeof(b[n].text), "FM");
+    snprintf(b[n].text, sizeof(b[n].text), am ? "AM" : "FM");
     b[n++].kind = tx ? UI_BADGE_TX : (rx ? UI_BADGE_RX : UI_BADGE_ACCENT);
 
     snprintf(b[n].text, sizeof(b[n].text), "%s",
@@ -715,7 +717,9 @@ static void _ui_drawFmInfo(bool rx, bool tx)
     _ui_toneName(r, sizeof(r), ch->fm.rxTone, ch->rxDcs, ch->rxDcsInv);
     bool same = (ch->fm.txTone == ch->fm.rxTone) && (ch->txDcs == ch->rxDcs)
              && (!ch->txDcs || ch->txDcsInv == ch->rxDcsInv);
-    if (ch->fm.txToneEn && ch->fm.rxToneEn && same)
+    if (am)
+        b[n].text[0] = '\0';
+    else if (ch->fm.txToneEn && ch->fm.rxToneEn && same)
         snprintf(b[n].text, sizeof(b[n].text), "%s%s", ch->txDcs ? "" : "TSQ ",
                  t);
     else if (ch->fm.txToneEn && ch->fm.rxToneEn)
@@ -743,7 +747,7 @@ static void _ui_drawFmInfo(bool rx, bool tx)
         b[n++].kind = UI_BADGE_WARN;
     }
 
-    if (ch->rx_only) {
+    if (ch->rx_only || am) {
         snprintf(b[n].text, sizeof(b[n].text), "RX");
         b[n++].kind = UI_BADGE_NEUTRAL;
     } else if (!callsign_isSet(last_state.settings.callsign)) {

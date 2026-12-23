@@ -12,6 +12,7 @@
 #else
 #include "ui/ui_default.h"
 #endif
+#include "core/airband.h"
 #include "core/state.h"
 #include "core/threads.h"
 #include "core/graphics.h"
@@ -280,6 +281,16 @@ void *ui_threadFunc(void *arg)
             // Staged low battery (SYS-04): force TX disable on LOW_BAT screen
             if(low_bat_scr)
             {
+                next_cfg.txDisable = 1;
+            }
+
+            // Airband: receive only and without tones, whatever mode,
+            // channel or tool set the frequency above. Keep this last
+            if(airband_isAm(next_cfg.rxFrequency))
+            {
+                next_cfg.rxToneEn  = 0;
+                next_cfg.txToneEn  = 0;
+                next_cfg.toneEn    = false;
                 next_cfg.txDisable = 1;
             }
 

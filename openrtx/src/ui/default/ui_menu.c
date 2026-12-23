@@ -8,6 +8,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <inttypes.h>
+#include "core/airband.h"
 #include "core/utils.h"
 #include "ui/ui_default.h"
 #include "core/roger_beep.h"
@@ -4084,7 +4085,9 @@ static bool _ui_drawMacroGrid(ui_state_t *ui_state)
 
     switch(ch->mode)
     {
-        case OPMODE_FM:    mode = "FM";    break;
+        case OPMODE_FM:
+            mode = airband_isAm(ch->rx_frequency) ? "AM" : "FM";
+            break;
         case OPMODE_DMR:   mode = "DMR";   break;
 #ifdef CONFIG_NXDN_RX
         case OPMODE_NXDN:  mode = "NXDN";  break;

@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "hwconfig.h"
+#include "core/airband.h"
 #include "core/chlist.h"
 #include "core/memch.h"
 
@@ -426,8 +427,10 @@ int memch_save(uint16_t slot, const channel_t *ch)
     r.rx = ch->rx_frequency;
     r.tx = ch->tx_frequency;
     r.flags = MEMCH_F_USED | ((ch->bandwidth == BW_25) ? MEMCH_F_WIDE : 0);
+    /* The airband is receive only: also for a VFO saved without the flag */
+    bool rxOnly = ch->rx_only || airband_isAm(ch->rx_frequency);
     r.reserved[0] = (uint8_t)((ch->mode & MEMCH_M_MODE_MASK)
-                              | (ch->rx_only ? MEMCH_M_RX_ONLY : 0u));
+                              | (rxOnly ? MEMCH_M_RX_ONLY : 0u));
 
     switch (ch->mode) {
         case OPMODE_FM:

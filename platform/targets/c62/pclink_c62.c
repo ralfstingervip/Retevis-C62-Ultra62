@@ -56,6 +56,7 @@
 #include <string.h>
 #include "interfaces/delays.h"
 #include "interfaces/platform.h"
+#include "core/airband.h"
 #include "core/state.h"
 #include "rtx/rtx.h"
 #include "core/chlist.h"
@@ -759,7 +760,7 @@ static bool statusPacket(long long now)
         const channel_t *ch = &state.channel;
         field("bw", "%u", (ch->bandwidth == BW_12_5) ? 125u : 250u);
         field("pw", "%lu", (unsigned long)ch->power);
-        field("ro", "%d", ch->rx_only);
+        field("ro", "%d", ch->rx_only || airband_isAm(ch->rx_frequency));
         field("txf", "%lu", (unsigned long)ch->tx_frequency);
         field("st", "%lu", (unsigned long)freq_steps[state.step_index]);
         if (mode == OPMODE_FM) {

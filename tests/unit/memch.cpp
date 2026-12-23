@@ -470,6 +470,12 @@ TEST_CASE("RX-only and out-of-band channels round-trip cleanly", "[memch]")
     REQUIRE(out.rx_only == 1);
     REQUIRE(out.rx_frequency == 121500000);
     REQUIRE(out.tx_frequency == 0);
+
+    // A VFO saved in the airband has no flag: it is receive only all the same
+    air.rx_only = 0;
+    REQUIRE(memch_save(4, &air) == 0);
+    REQUIRE(memch_read(4, &out));
+    REQUIRE(out.rx_only == 1);
 }
 
 TEST_CASE("NULL pointer guards on public memch API", "[memch]")

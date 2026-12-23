@@ -59,6 +59,7 @@
 #include "interfaces/nvmem.h"
 #include "interfaces/delays.h"
 #include <string.h>
+#include "core/airband.h"
 #include "core/battery.h"
 #include "core/input.h"
 #include "core/utils.h"
@@ -1766,6 +1767,34 @@ static bool _ui_freq_check_rx_limits(freq_t freq)
     return false;
 }
 
+/**
+ * A frequency the VFO and the scans tune: the transmit bands and the airband
+ * (core/airband.h, receive only).
+ */
+static bool _ui_freq_check_vfo(freq_t freq)
+{
+    return _ui_freq_check_limits(freq) || airband_isAm(freq);
+}
+
+/**
+ * The transmit frequency of the VFO moved to rx: with the shift it had, but
+ * simplex into and out of the airband, so no shift is made up there.
+ */
+static freq_t _ui_vfoTx(freq_t rx)
+{
+    if(airband_isAm(rx) || airband_isAm(state.channel.rx_frequency))
+        return rx;
+    return rx + (state.channel.tx_frequency - state.channel.rx_frequency);
+}
+
+/** @return true if the VFO may go to rx, transmitting on tx */
+static bool _ui_vfoPairValid(freq_t rx, freq_t tx)
+{
+    if(airband_isAm(rx))
+        return tx == rx;
+    return _ui_freq_check_limits(rx) && _ui_freq_check_limits(tx);
+}
+
 static bool _ui_channel_valid(const channel_t *channel)
 {
     if(channel->rx_only || (channel->mode == OPMODE_TETRA))
@@ -2016,13 +2045,14 @@ static void _ui_fsm_confirmVFOInput(bool *sync_rtx)
     {
         // Save new frequency setting
         // If TX frequency was not set, TX = RX
-        if(ui_state.new_tx_frequency == 0)
+        if((ui_state.new_tx_frequency == 0)
+           || airband_isAm(ui_state.new_rx_frequency))
         {
             ui_state.new_tx_frequency = ui_state.new_rx_frequency;
         }
         // Apply new frequencies if they are valid
-        if(_ui_freq_check_limits(ui_state.new_rx_frequency) &&
-           _ui_freq_check_limits(ui_state.new_tx_frequency))
+        if(_ui_vfoPairValid(ui_state.new_rx_frequency,
+                            ui_state.new_tx_frequency))
         {
             state.channel.rx_frequency = ui_state.new_rx_frequency;
             state.channel.tx_frequency = ui_state.new_tx_frequency;
@@ -3891,7 +3921,9 @@ static void _ui_fastCopyApply(bool *sync_rtx)
     state.channel.mode = OPMODE_FM;
     state.channel.rx_frequency = hz;
     state.channel.tx_frequency = hz;
-    state.channel.rx_only = _ui_freq_check_limits(hz) ? 0 : 1;
+    // Not in the airband, never transmitted on: the flag would stay set
+    // when the VFO leaves it
+    state.channel.rx_only = _ui_freq_check_vfo(hz) ? 0 : 1;
     _ui_rscanApplyToneToChannel(&state.channel, r.toneFound ? r.tone : 0);
     state.reverse = false;
     state.vfo_channel = state.channel;
@@ -4446,26 +4478,29 @@ static void _ui_scanHopVfo(bool *sync_rtx)
 {
     const hwInfo_t *hw = platform_getHwInfo();
     freq_t rx = state.channel.rx_frequency;
-    int32_t shift = (int32_t)(state.channel.tx_frequency - rx);
     freq_t step = freq_steps[state.step_index];
     freq_t lo = hw->uhf_minFreq * 1000000u;
     freq_t hi = hw->uhf_maxFreq * 1000000u;
 
-    if(hw->vhf_band && (rx <= hw->vhf_maxFreq * 1000000u))
+    if(airband_isAm(rx))
+    {
+        lo = AIRBAND_MIN_HZ;
+        hi = AIRBAND_MAX_HZ - step;
+    }
+    else if(hw->vhf_band && (rx <= hw->vhf_maxFreq * 1000000u))
     {
         lo = hw->vhf_minFreq * 1000000u;
         hi = hw->vhf_maxFreq * 1000000u;
     }
 
     if(ui_state.scan_dir > 0)
-        rx = (rx + step > hi) ? lo : rx + step;
+        rx = (rx + step > hi) ? lo : airband_step(rx, step, true);
     else
-        rx = (rx < lo + step) ? hi : rx - step;
+        rx = (rx < lo + step) ? hi : airband_step(rx, step, false);
 
+    freq_t tx = _ui_vfoTx(rx);
     state.channel.rx_frequency = rx;
-    state.channel.tx_frequency = rx + shift;
-    if(!_ui_freq_check_limits(state.channel.tx_frequency))
-        state.channel.tx_frequency = rx;
+    state.channel.tx_frequency = _ui_freq_check_limits(tx) ? tx : rx;
     state.vfo_channel = state.channel;
     *sync_rtx = true;
 }
@@ -4811,7 +4846,7 @@ static void _ui_rscanStart(bool *sync_rtx)
     uint32_t lo = state.settings.scanRangeLo;
     uint32_t hi = state.settings.scanRangeHi;
     if((lo == 0) || (hi == 0) || (lo >= hi)
-       || !_ui_freq_check_limits(lo) || !_ui_freq_check_limits(hi))
+       || !_ui_freq_check_vfo(lo) || !_ui_freq_check_vfo(hi))
     {
         ui_toast("Invalid range", 2000, UI_TOAST_ERR);
         return;
@@ -4855,8 +4890,8 @@ static void _ui_rscanStep(int dir, long long now, bool *sync_rtx)
         if((cur + step > hi) || (cur + step < cur))
             cur = lo;
         else
-            cur += step;
-        if(!_ui_freq_check_limits(cur))
+            cur = airband_step(cur, step, true);
+        if(!_ui_freq_check_vfo(cur))
         {
             const hwInfo_t *hw = platform_getHwInfo();
             uint32_t uhfMin = (hw != NULL && hw->uhf_band)
@@ -4872,8 +4907,8 @@ static void _ui_rscanStep(int dir, long long now, bool *sync_rtx)
         if(cur < lo + step)
             cur = hi;
         else
-            cur -= step;
-        if(!_ui_freq_check_limits(cur))
+            cur = airband_step(cur, step, false);
+        if(!_ui_freq_check_vfo(cur))
         {
             const hwInfo_t *hw = platform_getHwInfo();
             uint32_t vhfMax = (hw != NULL && hw->vhf_band)
@@ -5006,6 +5041,15 @@ static void _ui_freqTypeKeyEx(kbd_msg_t msg, uint32_t *hz, bool rxOnly)
 static void _ui_freqTypeKey(kbd_msg_t msg, uint32_t *hz)
 {
     _ui_freqTypeKeyEx(msg, hz, false);
+}
+
+/** A frequency to receive on: also in the airband */
+static void _ui_rxFreqTypeKey(kbd_msg_t msg, uint32_t *hz)
+{
+    if(airband_isAm(ui_state.new_rx_frequency))
+        _ui_freqTypeKeyEx(msg, hz, true);
+    else
+        _ui_freqTypeKey(msg, hz);
 }
 
 #ifdef CONFIG_APRS
@@ -5238,7 +5282,7 @@ static bool _ui_dwCanRun(void)
 {
     if(!state.settings.dwEnabled || (state.settings.dwFreq == 0))
         return false;
-    if(!_ui_freq_check_limits(state.settings.dwFreq))
+    if(!_ui_freq_check_vfo(state.settings.dwFreq))
         return false;
     if((state.ui_screen != MAIN_VFO) && (state.ui_screen != MAIN_MEM))
         return false;
@@ -5325,7 +5369,7 @@ static void _ui_dwTick(long long now, bool *sync_rtx)
 extern void _ui_drawSpectrum(ui_state_t *ui_state);
 extern void _ui_drawSpectrumMenu(ui_state_t *ui_state);
 
-#define SPECTRUM_MIN_HZ 136000000u
+#define SPECTRUM_MIN_HZ AIRBAND_MIN_HZ
 #define SPECTRUM_MAX_HZ 600000000u
 
 /* The view kept inside the radio's range, and the cursor inside the view */
@@ -5352,7 +5396,7 @@ static void _ui_spectrumView(void)
 /* The radio to the cursor, heard a while before the sweep goes on */
 static void _ui_spectrumListen(bool *sync_rtx)
 {
-    if(!_ui_freq_check_limits(ui_state.spec_cursor))
+    if(!_ui_freq_check_vfo(ui_state.spec_cursor))
         return;
     state.channel.rx_frequency = ui_state.spec_cursor;
     state.channel.tx_frequency = ui_state.spec_cursor;
@@ -5400,15 +5444,14 @@ static void _ui_spectrumOpen(bool *sync_rtx)
 }
 
 /**
- * Move the cursor; past an edge of the view, the view moves half its
+ * Move the cursor to hz; past an edge of the view, the view moves half its
  * width (or onto the cursor, for a step wider than that).
  */
-static void _ui_spectrumMove(uint32_t delta, bool *sync_rtx)
+static void _ui_spectrumMove(uint32_t hz, bool *sync_rtx)
 {
     uint32_t half = _ui_spectrumStep(ui_state.spec_zoom) * (SPECTRUM_BINS / 2);
-    uint32_t hz = ui_state.spec_cursor + delta;
 
-    if(!_ui_freq_check_limits(hz))
+    if(!_ui_freq_check_vfo(hz))
         return;
     ui_state.spec_cursor = hz;
     if(hz >= ui_state.spec_center + half)
@@ -5428,7 +5471,7 @@ static void _ui_spectrumMove(uint32_t delta, bool *sync_rtx)
 static void _ui_spectrumTune(bool *sync_rtx)
 {
     freq_t hz = ui_state.spec_cursor;
-    if(!_ui_freq_check_limits(hz))
+    if(!_ui_freq_check_vfo(hz))
         return;
 
     uint8_t mode = state.channel.mode;
@@ -5484,11 +5527,11 @@ static void _ui_spectrumKey(kbd_msg_t msg, bool *sync_rtx)
 
     if(msg.keys & (KEY_UP | KNOB_RIGHT))
     {
-        _ui_spectrumMove(pan, sync_rtx);
+        _ui_spectrumMove(airband_step(was, pan, true), sync_rtx);
     }
     else if(msg.keys & (KEY_DOWN | KNOB_LEFT))
     {
-        _ui_spectrumMove(-pan, sync_rtx);
+        _ui_spectrumMove(airband_step(was, pan, false), sync_rtx);
     }
     else if(msg.long_press)
     {
@@ -5502,7 +5545,7 @@ static void _ui_spectrumKey(kbd_msg_t msg, bool *sync_rtx)
         if(pk >= 0)
         {
             uint32_t hz = spectrum_binHz(s.center, s.step, (unsigned)pk);
-            if(_ui_freq_check_limits(hz))
+            if(_ui_freq_check_vfo(hz))
             {
                 ui_state.spec_cursor = hz;
                 _ui_spectrumListen(sync_rtx);
@@ -6315,16 +6358,14 @@ static void _ui_fsm_applyVfoFreq(bool *sync_rtx)
         return;
 
     freq_t rx = ui_state.new_rx_frequency;
-    if(!_ui_freq_check_limits(rx))
+    if(!_ui_freq_check_vfo(rx))
     {
         vp_announceError(vpqInit);
         vp_play();
         return;
     }
 
-    int32_t shift = (int32_t)(state.channel.tx_frequency
-                              - state.channel.rx_frequency);
-    freq_t tx = rx + shift;
+    freq_t tx = _ui_vfoTx(rx);
     if(!_ui_freq_check_limits(tx))
         tx = rx;
     state.channel.rx_frequency = rx;
@@ -6391,9 +6432,11 @@ static void _ui_fsm_insertVFONumber(kbd_msg_t msg, bool *sync_rtx)
                                                        ui_state.input_number);
         if(ui_state.input_position >= FREQ_DIGITS)
         {
+            if(airband_isAm(ui_state.new_rx_frequency))
+                ui_state.new_tx_frequency = ui_state.new_rx_frequency;
             // Save both inserted frequencies
-            if(_ui_freq_check_limits(ui_state.new_rx_frequency) &&
-               _ui_freq_check_limits(ui_state.new_tx_frequency))
+            if(_ui_vfoPairValid(ui_state.new_rx_frequency,
+                                ui_state.new_tx_frequency))
             {
                 state.channel.rx_frequency = ui_state.new_rx_frequency;
                 state.channel.tx_frequency = ui_state.new_tx_frequency;
@@ -9017,7 +9060,8 @@ static void _ui_cheditFormKeys(kbd_msg_t msg, bool *sync_rtx)
         bool wasSimplex = (ui_chedit_ch.tx_frequency == oldRx);
         uint32_t hz = oldRx;
         bool rxOnly = (ui_chedit_ch.rx_only != 0)
-                   || (ui_chedit_ch.mode == OPMODE_TETRA);
+                   || (ui_chedit_ch.mode == OPMODE_TETRA)
+                   || airband_isAm(ui_state.new_rx_frequency);
         _ui_freqTypeKeyEx(msg, &hz, rxOnly);
         ui_chedit_ch.rx_frequency = hz;
         if(wasSimplex && (hz != oldRx))
@@ -9111,6 +9155,12 @@ static void _ui_cheditFormKeys(kbd_msg_t msg, bool *sync_rtx)
         {
             bool rxOnly = (ui_chedit_ch.rx_only != 0)
                        || (ui_chedit_ch.mode == OPMODE_TETRA);
+            if(airband_isAm(ui_chedit_ch.rx_frequency))
+            {
+                // No transmit frequency of another band left there
+                rxOnly = true;
+                ui_chedit_ch.tx_frequency = ui_chedit_ch.rx_frequency;
+            }
             if(!(rxOnly ? _ui_freq_check_rx_limits(ui_chedit_ch.rx_frequency)
                         : _ui_freq_check_limits(ui_chedit_ch.rx_frequency)))
             {
@@ -10105,11 +10155,14 @@ void ui_updateFSM(bool *sync_rtx)
                     else if(msg.keys & KEY_UP || msg.keys & KNOB_RIGHT)
                     {
                         // Increment TX and RX frequency of step
-                        if(_ui_freq_check_limits(state.channel.rx_frequency + freq_steps[state.step_index]) &&
-                           _ui_freq_check_limits(state.channel.tx_frequency + freq_steps[state.step_index]))
+                        freq_t rx = airband_step(state.channel.rx_frequency,
+                                                 freq_steps[state.step_index],
+                                                 true);
+                        freq_t tx = _ui_vfoTx(rx);
+                        if(_ui_vfoPairValid(rx, tx))
                         {
-                            state.channel.rx_frequency += freq_steps[state.step_index];
-                            state.channel.tx_frequency += freq_steps[state.step_index];
+                            state.channel.rx_frequency = rx;
+                            state.channel.tx_frequency = tx;
                             state.reverse = false;
 #ifdef CONFIG_P25
                             _ui_p25VfoFreqChanged(&state.channel);
@@ -10124,11 +10177,14 @@ void ui_updateFSM(bool *sync_rtx)
                     else if(msg.keys & KEY_DOWN || msg.keys & KNOB_LEFT)
                     {
                         // Decrement TX and RX frequency of step
-                        if(_ui_freq_check_limits(state.channel.rx_frequency - freq_steps[state.step_index]) &&
-                           _ui_freq_check_limits(state.channel.tx_frequency - freq_steps[state.step_index]))
+                        freq_t rx = airband_step(state.channel.rx_frequency,
+                                                 freq_steps[state.step_index],
+                                                 false);
+                        freq_t tx = _ui_vfoTx(rx);
+                        if(_ui_vfoPairValid(rx, tx))
                         {
-                            state.channel.rx_frequency -= freq_steps[state.step_index];
-                            state.channel.tx_frequency -= freq_steps[state.step_index];
+                            state.channel.rx_frequency = rx;
+                            state.channel.tx_frequency = tx;
                             state.reverse = false;
 #ifdef CONFIG_P25
                             _ui_p25VfoFreqChanged(&state.channel);
@@ -10721,7 +10777,7 @@ void ui_updateFSM(bool *sync_rtx)
                     break;
                 if(ui_state.edit_mode && (ui_state.menu_selected == 0))
                 {
-                    _ui_freqTypeKey(msg, &ui_state.spec_center);
+                    _ui_rxFreqTypeKey(msg, &ui_state.spec_center);
                     state.settings.specCenter = ui_state.spec_center;
                 }
                 else if(ui_state.edit_mode)
@@ -11197,7 +11253,7 @@ void ui_updateFSM(bool *sync_rtx)
                 if(ui_state.edit_mode && (ui_state.menu_selected == 1))
                 {
                     uint32_t hz = state.settings.dwFreq;
-                    _ui_freqTypeKey(msg, &hz);
+                    _ui_rxFreqTypeKey(msg, &hz);
                     state.settings.dwFreq = hz;
                 }
                 else if(ui_state.edit_mode)
@@ -11252,13 +11308,13 @@ void ui_updateFSM(bool *sync_rtx)
                 if(ui_state.edit_mode && (ui_state.menu_selected == 0))
                 {
                     uint32_t hz = state.settings.scanRangeLo;
-                    _ui_freqTypeKey(msg, &hz);
+                    _ui_rxFreqTypeKey(msg, &hz);
                     state.settings.scanRangeLo = hz;
                 }
                 else if(ui_state.edit_mode && (ui_state.menu_selected == 1))
                 {
                     uint32_t hz = state.settings.scanRangeHi;
-                    _ui_freqTypeKey(msg, &hz);
+                    _ui_rxFreqTypeKey(msg, &hz);
                     state.settings.scanRangeHi = hz;
                 }
                 else if(ui_state.edit_mode)
@@ -11307,7 +11363,7 @@ void ui_updateFSM(bool *sync_rtx)
                 else if(msg.keys & KEY_ENTER)
                 {
                     freq_t hz = state.channel.rx_frequency;
-                    if(!_ui_freq_check_limits(hz))
+                    if(!_ui_freq_check_vfo(hz))
                         break;
                     uint16_t tone = ui_state.rscan_tone;
                     state.channel = (ui_state.rscan_saved_scr == MAIN_MEM)
@@ -12150,7 +12206,8 @@ void ui_updateFSM(bool *sync_rtx)
                                     new_freq -= ui_state.new_offset;
                                 else
                                     new_freq += ui_state.new_offset;
-                                if ((new_freq >= 0) && (new_freq <= UINT32_MAX)
+                                if (!airband_isAm(state.channel.rx_frequency)
+                                    && (new_freq >= 0) && (new_freq <= UINT32_MAX)
                                     && _ui_freq_check_limits((freq_t)new_freq))
                                 {
                                     state.channel.tx_frequency =
