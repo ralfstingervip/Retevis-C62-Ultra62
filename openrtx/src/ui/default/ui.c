@@ -12096,12 +12096,19 @@ void ui_updateFSM(bool *sync_rtx)
                             if(msg.keys & KEY_ENTER)
                             {
 #endif
-                                // Apply new offset if it is within the hardware
-                                // limits of the radio
-                                freq_t new_freq = state.channel.rx_frequency + ui_state.new_offset;
-                                if (_ui_freq_check_limits(new_freq))
+                                // Apply new offset, in the direction in use, if
+                                // it is within the hardware limits of the radio
+                                int64_t new_freq = state.channel.rx_frequency;
+                                if (state.channel.tx_frequency
+                                    < state.channel.rx_frequency)
+                                    new_freq -= ui_state.new_offset;
+                                else
+                                    new_freq += ui_state.new_offset;
+                                if ((new_freq >= 0) && (new_freq <= UINT32_MAX)
+                                    && _ui_freq_check_limits((freq_t)new_freq))
                                 {
-                                    state.channel.tx_frequency = new_freq;
+                                    state.channel.tx_frequency =
+                                        (freq_t)new_freq;
                                     vp_queueStringTableEntry(&currentLanguage->offset);
                                     vp_queueFrequency(ui_state.new_offset);
                                     ui_state.edit_mode = false;
