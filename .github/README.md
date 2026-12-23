@@ -508,7 +508,7 @@ delete `Retevis-C62-Ultra62/build_c62` for a clean build.
 | `C62_DMR_VOICE` | `OFF` | DMR & NXDN AMBE+2 voice decode/encode (`mbelib-neo`) |
 | `C62_DMR_TX` | `OFF` | DMR simplex DMO transmit (add `C62_DMR_VOICE=ON` for voice) |
 | `C62_DMR_TX_SRC` | `37271` | Default DMR TX Radio ID until set in `Settings > DMR` |
-| `C62_DMR_TX_TG` | `37270` | Default DMR TX Talkgroup until set in `Settings > DMR` |
+| `C62_DMR_TX_TG` | `9` | Default DMR TX Talkgroup until set in `Settings > DMR` |
 | `C62_NXDN` | `ON` | NXDN48 conventional & NEXEDGE Type-C trunked receive mode (`N`; needs `C62_DMR`) |
 | `C62_NXDN_TX` | `OFF` | NXDN48 conventional transmit (`ON` in `ultra62-full.bin`; needs `C62_NXDN` & `C62_DMR_TX`) |
 | `C62_TETRA` | `ON` | TETRA TMO downlink & DMO receive mode (`T`, `libtetra`) |

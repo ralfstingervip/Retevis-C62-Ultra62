@@ -155,6 +155,13 @@ extern "C" {
 
 /* Microphone audio input, set for C62_ADC_MIC_GAIN_D below */
 #define CONFIG_MIC_GAIN 13
+/*
+ * M17's microphone at the codec's 48 kHz, through a low-pass FIR to 8 kHz:
+ * asked for 8 kHz, the audio driver keeps every sixth sample unfiltered and
+ * sound above 4 kHz folds into the speech
+ */
+#define CONFIG_MIC_OVERSAMPLE 6
+#define CONFIG_MIC_FIR
 
 /*
  * CSK6 codec gains in dB, analog (_A) and digital (_D). The TX DAC sets the
