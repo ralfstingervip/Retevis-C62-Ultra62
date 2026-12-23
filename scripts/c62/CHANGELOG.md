@@ -10,6 +10,60 @@ All notable releases of **Ultra 62** firmware and Web Tools for the Retevis C62.
 
 ---
 
+## Unreleased
+
+- **DSP changed?** No (`dsp_firmware.bin` unchanged).
+- **Channel-list format changed?** No.
+- **Tested on the radio?** Not yet. Checked with unit tests (43/43), the
+  emulator and simulated signals only.
+
+### New
+- **AM airband receive, 108 to 137 MHz:** in FM mode, a receive frequency in
+  the airband is demodulated as AM by itself, in the VFO, saved channels,
+  scans, dual watch and the band scope. **Receive only:** transmit is refused
+  there in every mode. **Step** gains 8.33 kHz.
+- **Zones for P1 / P2:** a new action in **Menu > Settings > Radio** opens the
+  zone list from the main screen. **Red** or the same key closes it. The key
+  choices already saved stay as they are.
+
+### Fixes
+- **M17 microphone:** the audio now goes through a low-pass filter before the
+  voice codec. Before, sound above 4 kHz folded into the speech. Loud peaks
+  are rounded off instead of cut.
+- **Microphone noise gate (Full build):** with the digital mic gain on
+  **Auto**, DMR, NXDN, P25, YSF and D-STAR send silence while nobody speaks,
+  not amplified microphone noise.
+- **NXDN:** transmit and receive use the pulse shape of the NXDN standard.
+  Receive also follows the DC offset within a frame, and keeps the signal
+  polarity once a message has decoded.
+- **DMR:** the default talkgroup is 9, not 37270, when the channel sets none.
+- **TETRA:**
+  - A call whose setup was missed no longer shows the talkgroup and talker of
+    the call before.
+  - Direct mode (DMO) speech is no longer dropped.
+  - The radio stays on a VFO frequency with no known neighbour cell, and on a
+    direct mode channel, unless you ask for a search.
+  - Automatic frequency correction is steadier on weak signals.
+- **Repeater offset:** a new offset keeps the direction in use. Before, it
+  always went up.
+- **PC Link:** sends silence, not noise, while the broadcast FM radio plays.
+- **Channel lists:** a channel with a mode this firmware does not know is never
+  selected.
+- **Memory:** about 290 kB of PSRAM freed. The Full build now uses 65.6%
+  (81.8% before).
+
+### Known Limits
+- **YSF transmit deviation** is about 1950 Hz instead of 2700 Hz, as in earlier
+  versions. It needs calibration on the bench.
+
+### Credits
+- From or based on [Super62](https://github.com/jkzh0u/Super62) by jkzh0u: the
+  M17 microphone filter, the noise gate, the NXDN changes, the PSRAM saving, the
+  quiet PC Link, and the TETRA fixes for missed call setups, staying on the
+  frequency and frequency correction. The idea of AM receive too.
+
+---
+
 ## v2.5.0 (2026-12-16)
 
 - **DSP changed?** No (`dsp_firmware.bin` unchanged).

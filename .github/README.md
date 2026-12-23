@@ -413,6 +413,18 @@ the signal.
 The channel list has its own flash area (`0x2C0000`, up to 64 KB), so you can
 change channels and talkgroup names without reflashing the firmware.
 
+> **Super62 and Ultra 62 channel lists are not interchangeable.** A list made
+> for Super62 (with its `chlist.py` or the jkzhou.ca editor) loads here without
+> an error, and the other way round, but channels can show the wrong mode or
+> talkgroup, or be skipped. The mode numbers differ (P25 is 6 and D-STAR 7 in
+> Super62, 7 and 9 here) and the DMR fields are packed differently. Make the
+> list again with the tools of the firmware you run.
+>
+> **Going from Ultra 62 to Super62 0.8.0 or newer can overwrite your zones:**
+> its channel editor and log use the same flash, from `0x380000`. Back up the
+> radio first, and after the switch use **Default Settings** in the Settings menu,
+> because the two firmwares store their settings differently.
+
 - **Easiest:** the [Channel Editor](https://ralfstingervip.github.io/Retevis-C62-Ultra62/#channels)
   edits all 8 modes and talkgroup names, imports `.h`, `.bin`, CHIRP CSV or
   RadioID CSV, and flashes `channels.bin` in one click.
@@ -525,7 +537,7 @@ delete `Retevis-C62-Ultra62/build_c62` for a clean build.
 | `C62_DMR_VOICE` | `OFF` | DMR & NXDN AMBE+2 voice decode/encode (`mbelib-neo`) |
 | `C62_DMR_TX` | `OFF` | DMR simplex DMO transmit (add `C62_DMR_VOICE=ON` for voice) |
 | `C62_DMR_TX_SRC` | `37271` | Default DMR TX Radio ID until set in `Settings > DMR` |
-| `C62_DMR_TX_TG` | `9` | Default DMR TX Talkgroup until set in `Settings > DMR` |
+| `C62_DMR_TX_TG` | `9` | Default DMR TX Talkgroup when the channel sets none |
 | `C62_NXDN` | `ON` | NXDN48 conventional & NEXEDGE Type-C trunked receive mode (`N`; needs `C62_DMR`) |
 | `C62_NXDN_TX` | `OFF` | NXDN48 conventional transmit (`ON` in `ultra62-full.bin`; needs `C62_NXDN` & `C62_DMR_TX`) |
 | `C62_TETRA` | `ON` | TETRA TMO downlink & DMO receive mode (`T`, `libtetra`) |
