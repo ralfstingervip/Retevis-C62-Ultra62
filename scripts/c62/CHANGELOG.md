@@ -10,15 +10,18 @@ All notable releases of **Ultra 62** firmware and Web Tools for the Retevis C62.
 
 ---
 
-## Unreleased
+## v2.6.0 (2026-12-24)
 
 - **DSP changed?** No (`dsp_firmware.bin` unchanged).
-- **Channel-list format changed?** No.
-- **Tested on the radio?** In part. The build of 2026-12-23 was tested on the
-  bench on 2026-12-24. The faults found there are fixed below under **Fixes
-  from the bench test**, and not yet tested on the radio: only with unit tests
-  (46/46), as far as those reach. Not proven on the radio at all: airband audio,
-  M17 transmit and the microphone noise gate.
+- **Channel-list format changed?** No. Settings, zones and channels are kept.
+- **Tested on the radio?** Yes, on the bench with a HackRF on 439.125 MHz: FM,
+  DMR, NXDN, P25, YSF, D-STAR, APRS, receive in M17, TETRA and the pager, the
+  menus, zones and scans. **Not tested on the radio:** airband audio (there
+  was no signal to hear), M17 transmit and the microphone noise gate (both need
+  the radio's own microphone), the time-out timer and the low battery screen.
+
+**Update from v2.5.0 if you use memory mode:** v2.5.0 can overwrite saved
+channels (see below).
 
 ### New
 - **AM airband receive, 108 to 137 MHz:** in FM mode, a receive frequency in
@@ -29,7 +32,7 @@ All notable releases of **Ultra 62** firmware and Web Tools for the Retevis C62.
   zone list from the main screen. **Red** or the same key closes it. The key
   choices already saved stay as they are.
 
-### Fixes from the bench test
+### Fixes found on the bench
 - **Saved channels overwritten (also in v2.5.0):** in memory mode, changing to a
   mode the zone has no channel for wrote the new mode over the saved channel
   a few seconds later. Range scan and Band scope could do it too, when they
@@ -53,14 +56,26 @@ All notable releases of **Ultra 62** firmware and Web Tools for the Retevis C62.
   - **Red** during a call also stops its sound.
   - A transmit DG-ID that differs from the receive one shows as a yellow **DG**
     badge.
-  - Transmit deviation raised to the standard 2700 Hz. The value is calculated,
-    not yet measured (see Known Limits).
+  - Transmit deviation raised from 1965 Hz to the standard 2700 Hz.
 - **Self test:** holding `#` or `*` moves one page, not two.
 - **Info:** **Used heap** shows the real value, not always 0.
 - **TETRA log:** the `signal` line is no longer cut before the `cpu` time, which
   is now the longest of the last 10 seconds, not since power on.
 
-### Fixes
+### Other fixes
+- **FM receive after a short PTT:** the radio no longer stays deaf.
+- **Channel changes within a mode:** M17 and P25 take over the new channel's CAN
+  or NAC at once, also on the same frequency. DMR, NXDN and YSF try again when
+  receiving does not start the first time.
+- **Zones:**
+  - The channel in use stays right when a slot is saved, overwritten or deleted.
+  - Up / Down no longer stick on receive-only or out-of-band channels.
+  - An empty zone goes back to the VFO with a message.
+  - Zone scan also starts from a mode it cannot scan, and shows **SCAN** while
+    it holds on a signal.
+  - Lists of more than 255 channels work in **Menu > Channels**.
+- **Saving:** a channel edit still waiting is written when the radio is turned
+  off, and a zone change only counts once it is in the flash.
 - **M17 microphone:** the audio now goes through a low-pass filter before the
   voice codec. Before, sound above 4 kHz folded into the speech. Loud peaks
   are rounded off instead of cut.
@@ -87,9 +102,6 @@ All notable releases of **Ultra 62** firmware and Web Tools for the Retevis C62.
   (81.8% before).
 
 ### Known Limits
-- **YSF transmit deviation** measured 1965 Hz instead of 2700 Hz on the bench,
-  as in earlier versions. This version sets a calculated value for 2700 Hz,
-  which still has to be measured on the radio.
 - **TETRA without a signal:** the screen refreshes slowly while the radio looks
   for one.
 
