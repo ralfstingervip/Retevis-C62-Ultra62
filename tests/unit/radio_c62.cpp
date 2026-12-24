@@ -114,11 +114,11 @@ TEST_CASE("C62 transmit deviation: YSF's own, the others' as measured",
             radio_setOpmode(to);
             radio_enableTx();
             REQUIRE(radioStatus == TX);
-            REQUIRE(DEVIATION == ((to == OPMODE_YSF) ? 0x1791 : 0x1582));
+            REQUIRE(DEVIATION == ((to == OPMODE_YSF) ? 0x15f7 : 0x1582));
             REQUIRE((regs[BK4819_REG_40] & 0xe000) == (fm & 0xe000));
             radio_disableRtx();
             radio_enableRx();
-            REQUIRE(DEVIATION != 0x1791);
+            REQUIRE(DEVIATION != 0x15f7);
             radio_setOpmode(OPMODE_FM);
             REQUIRE(regs[BK4819_REG_40] == fm);
             radio_enableTx();

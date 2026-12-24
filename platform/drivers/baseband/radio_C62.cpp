@@ -223,11 +223,12 @@ static const struct {
 
 /*
  * YSF TX deviation: C4FM's outer symbols are +-2700 Hz, its samples cannot be
- * larger (OpMode_YSF.cpp). With the 0x582 of the other modes they measured
- * 1965 Hz: 0x582 * 2700 / 1965. If it measures d Hz, scale bits 11:0 by
- * 2700 / d. Bit 12 turns the deviation on.
+ * larger (OpMode_YSF.cpp). Bits 11:0 are a logarithmic gain: every 256 counts
+ * double the deviation. Measured on the C62: 0x582, as in the other modes,
+ * gives 1965 Hz, and 0x791 four times that. If this value measures d Hz, add
+ * 256 * log2(2700 / d). Bit 12 turns the deviation on.
  */
-#define C62_YSF_TX_REG40 0x1791
+#define C62_YSF_TX_REG40 0x15f7
 
 static uint16_t fmFields[ARRAY_SIZE(m17Fields)];
 static bool flatFieldsApplied;
