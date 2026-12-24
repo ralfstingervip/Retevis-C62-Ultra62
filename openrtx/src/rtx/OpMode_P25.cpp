@@ -632,6 +632,8 @@ static bool txWanted(const rtxStatus_t *rtx)
         return false;
     }
     if (rtx->txDisable != 0u) {
+        if (rtx->txMenuLock != 0u)
+            return false; /* The UI is about to leave the menu */
         txFailed = true;
         rtx_setTxRefuse(TX_REFUSE_RX_ONLY);
 #ifdef CONFIG_DMR_TX

@@ -2544,16 +2544,17 @@ static void _ui_drawDmrTx(bool memory, long long since)
     encrypted = memory && chlist_dmrKey(last_state.channel_index, key, &keyId);
 #endif
 
+    struct dmrStatus ds;
+    dmr_getStatus(&ds);
+    /* Back to who called this radio, or the channel's own call */
     char id[24];
-    _ui_mdId(id, sizeof(id), dmrTx_chTalkgroup(ch));
-    snprintf(hero, sizeof(hero), "%s %s", dmrTx_chPrivate(ch) ? "PC" : "TG",
-             id);
+    _ui_mdId(id, sizeof(id), ds.replyTo ? ds.replyTo : dmrTx_chTalkgroup(ch));
+    bool priv = (ds.replyTo != 0) || dmrTx_chPrivate(ch);
+    snprintf(hero, sizeof(hero), "%s %s", priv ? "PC" : "TG", id);
 
     _ui_mdId(src, sizeof(src), dmrTx_radioId(last_state.settings.dmrTxId));
 
     _ui_mdFreq(freq, sizeof(freq), ch->tx_frequency);
-    struct dmrStatus ds;
-    dmr_getStatus(&ds);
     uint8_t txCc = dmrTx_chColourCode(ch, last_state.settings.dmrTxCcFollowRx,
                                       ds.ccKnown ? ds.colourCode : -1);
     snprintf(meta, sizeof(meta), "%s  CC %u", memory ? ch->name : freq, txCc);
@@ -3731,7 +3732,10 @@ void _ui_drawYsfMain(ui_state_t *ui_state, bool memory)
         uint8_t txDg = ysfTx_effectiveDgId(&last_state.channel);
         snprintf(b[n].text, sizeof(b[n].text), "DG %02u/%02u",
                  (unsigned)(rxDg % 100u), (unsigned)(txDg % 100u));
-        b[n++].kind = (rxDg != 0) ? UI_BADGE_RX : UI_BADGE_NEUTRAL;
+        /* Sent on another DG-ID than heard: this badge is always drawn */
+        b[n++].kind = (rxDg != txDg) ? UI_BADGE_WARN :
+                      (rxDg != 0)    ? UI_BADGE_RX :
+                                       UI_BADGE_NEUTRAL;
     }
     _ui_mdBadgeRow((int16_t)(UI_CONTENT_Y + 6), b, n);
 

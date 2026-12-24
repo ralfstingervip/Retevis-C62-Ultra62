@@ -72,7 +72,6 @@ void *ui_threadFunc(void *arg)
 {
     (void) arg;
 
-    kbd_msg_t   kbd_msg;
     rtxStatus_t rtx_cfg = { 0 };
     bool        sync_rtx = true;
     bool        prev_low_bat_cap = false;
@@ -98,12 +97,14 @@ void *ui_threadFunc(void *arg)
         time = getTick();
 #ifdef TARGET_C62
         platform_wdtHeartbeat(0);
-#endif
-
+#else
+        // On the C62 main_thread() does it
+        kbd_msg_t kbd_msg;
         if(input_scanKeyboard(&kbd_msg))
         {
             ui_pushEvent(EVENT_KBD, kbd_msg.value);
         }
+#endif
 
         pthread_mutex_lock(&state_mutex);   // Lock r/w access to radio state
         ui_updateFSM(&sync_rtx);            // Update UI FSM
@@ -202,8 +203,11 @@ void *ui_threadFunc(void *arg)
                 next_cfg.txPower = 1000u;
             }
 
-            // Enable Tx if channel allows it and we are in UI main screen
-            next_cfg.txDisable = state.channel.rx_only || state.txDisable;
+            // Enable Tx if channel allows it and we are in UI main screen.
+            // The UI's own lock is applied at the end, apart from the others
+            next_cfg.txDisable = state.channel.rx_only;
+            bool uiLock  = state.txDisable;
+            bool pttEnds = ui_pttToMain();
 
             // Dual-Watch priority peek: override RX frequency without mutating
             // state.channel, open carrier squelch, and lock out TX on dwFreq.
@@ -246,6 +250,7 @@ void *ui_threadFunc(void *arg)
                 // The UI's menu TX lock is for the PTT, which APRS ignores:
                 // it keys up only for the PC link's frames
                 next_cfg.txDisable   = 0;
+                uiLock               = false;
             }
 #endif
 #ifdef CONFIG_PAGER
@@ -285,13 +290,21 @@ void *ui_threadFunc(void *arg)
             }
 
             // Airband: receive only and without tones, whatever mode,
-            // channel or tool set the frequency above. Keep this last
+            // channel or tool set the frequency above: after all of them
             if(airband_isAm(next_cfg.rxFrequency))
             {
                 next_cfg.rxToneEn  = 0;
                 next_cfg.txToneEn  = 0;
                 next_cfg.toneEn    = false;
                 next_cfg.txDisable = 1;
+            }
+
+            // Locked by the UI alone, on a screen the PTT leaves: the rtx
+            // waits for that instead of refusing
+            if(uiLock && (next_cfg.txDisable == 0))
+            {
+                next_cfg.txDisable  = 1;
+                next_cfg.txMenuLock = pttEnds;
             }
 
             pthread_mutex_lock(&rtx_mutex);
@@ -357,6 +370,18 @@ void *main_thread(void *arg)
         state_task();
 
         #ifdef TARGET_C62
+        // Keypad, as often as the UI's loop would. Not from there: with the
+        // rtx busy (TETRA without a signal) a frame takes up to 0.5 s, and
+        // shorter presses fell in between. This thread's priority is higher
+        static long long lastScan = 0;
+        kbd_msg_t kbd_msg;
+        if((time - lastScan) >= 25)
+        {
+            lastScan = time;
+            if(input_scanKeyboard(&kbd_msg))
+                ui_pushEvent(EVENT_KBD, kbd_msg.value);
+        }
+
         platform_wdtFeed();
         #endif
 

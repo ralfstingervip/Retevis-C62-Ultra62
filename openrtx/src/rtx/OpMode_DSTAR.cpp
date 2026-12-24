@@ -367,6 +367,8 @@ static bool txWanted(const rtxStatus_t *rtx)
     if (!keyed || txFailed)
         return false;
     if (rtx->txDisable) {
+        if (rtx->txMenuLock)
+            return false; /* The UI is about to leave the menu */
         txFailed = true;
         rtx_setTxRefuse(TX_REFUSE_RX_ONLY);
         return false;

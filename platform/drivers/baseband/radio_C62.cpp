@@ -221,6 +221,14 @@ static const struct {
     { BK4819_REG_7E, 0x8000, 0x0000, 0x8000, 0x0000 }, // AGC fix mode in TX
 };
 
+/*
+ * YSF TX deviation: C4FM's outer symbols are +-2700 Hz, its samples cannot be
+ * larger (OpMode_YSF.cpp). With the 0x582 of the other modes they measured
+ * 1965 Hz: 0x582 * 2700 / 1965. If it measures d Hz, scale bits 11:0 by
+ * 2700 / d. Bit 12 turns the deviation on.
+ */
+#define C62_YSF_TX_REG40 0x1791
+
 static uint16_t fmFields[ARRAY_SIZE(m17Fields)];
 static bool flatFieldsApplied;
 
@@ -278,6 +286,11 @@ static void applyM17Fields(bool transmit)
         uint16_t value = BK4819_readReg(&c62_bk4819, field.reg) & ~field.mask;
         value |= transmit ? field.tx | (fmFields[i] & field.txFm) : field.rx;
         BK4819_writeReg(&c62_bk4819, field.reg, value);
+    }
+
+    if (transmit && (radioMode == OPMODE_YSF)) {
+        uint16_t value = BK4819_readReg(&c62_bk4819, BK4819_REG_40) & ~0x1fff;
+        BK4819_writeReg(&c62_bk4819, BK4819_REG_40, value | C62_YSF_TX_REG40);
     }
 
     if (!transmit)

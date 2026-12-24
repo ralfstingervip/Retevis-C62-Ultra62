@@ -14,8 +14,11 @@ All notable releases of **Ultra 62** firmware and Web Tools for the Retevis C62.
 
 - **DSP changed?** No (`dsp_firmware.bin` unchanged).
 - **Channel-list format changed?** No.
-- **Tested on the radio?** Not yet. Checked with unit tests (43/43), the
-  emulator and simulated signals only.
+- **Tested on the radio?** In part. The build of 2026-12-23 was tested on the
+  bench on 2026-12-24. The faults found there are fixed below under **Fixes
+  from the bench test**, and not yet tested on the radio: only with unit tests
+  (46/46), as far as those reach. Not proven on the radio at all: airband audio,
+  M17 transmit and the microphone noise gate.
 
 ### New
 - **AM airband receive, 108 to 137 MHz:** in FM mode, a receive frequency in
@@ -25,6 +28,37 @@ All notable releases of **Ultra 62** firmware and Web Tools for the Retevis C62.
 - **Zones for P1 / P2:** a new action in **Menu > Settings > Radio** opens the
   zone list from the main screen. **Red** or the same key closes it. The key
   choices already saved stay as they are.
+
+### Fixes from the bench test
+- **Saved channels overwritten (also in v2.5.0):** in memory mode, changing to a
+  mode the zone has no channel for wrote the new mode over the saved channel
+  a few seconds later. Range scan and Band scope could do it too, when they
+  passed the channel's frequency. Now only your own edit of a channel is saved.
+  A channel already overwritten does not come back: check your zones, and
+  restore them from a backup.
+- **CTCSS above 208 Hz (wrong since v2.0.1):** tones from 210.7 to 254.1 Hz were
+  sent and received as another tone.
+- **PTT in a menu:** transmits at once, as intended. Before, it often showed
+  **RX only**. Receive-only channels stay refused.
+- **Low battery screen:** PTT is refused there, as intended, and the screen goes
+  away by itself once the battery is charged. Any key still skips it.
+- **Tone picker:** all digits of a tone can be typed, such as 2541 for 254.1.
+- **TETRA keypad:** keys work again on a channel without a signal. Before,
+  almost every press was lost.
+- **DMR talkgroup hold:** calls to other talkgroups and private calls are now
+  silent too, not only hidden on the screen.
+- **DMR private reply:** the 10 seconds to answer with PTT run from the end of
+  the call, not from its start, and the screen shows the station you call.
+- **YSF:**
+  - **Red** during a call also stops its sound.
+  - A transmit DG-ID that differs from the receive one shows as a yellow **DG**
+    badge.
+  - Transmit deviation raised to the standard 2700 Hz. The value is calculated,
+    not yet measured (see Known Limits).
+- **Self test:** holding `#` or `*` moves one page, not two.
+- **Info:** **Used heap** shows the real value, not always 0.
+- **TETRA log:** the `signal` line is no longer cut before the `cpu` time, which
+  is now the longest of the last 10 seconds, not since power on.
 
 ### Fixes
 - **M17 microphone:** the audio now goes through a low-pass filter before the
@@ -53,8 +87,11 @@ All notable releases of **Ultra 62** firmware and Web Tools for the Retevis C62.
   (81.8% before).
 
 ### Known Limits
-- **YSF transmit deviation** is about 1950 Hz instead of 2700 Hz, as in earlier
-  versions. It needs calibration on the bench.
+- **YSF transmit deviation** measured 1965 Hz instead of 2700 Hz on the bench,
+  as in earlier versions. This version sets a calculated value for 2700 Hz,
+  which still has to be measured on the radio.
+- **TETRA without a signal:** the screen refreshes slowly while the radio looks
+  for one.
 
 ### Credits
 - From or based on [Super62](https://github.com/jkzh0u/Super62) by jkzh0u: the

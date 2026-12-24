@@ -327,8 +327,9 @@ the signal.
   the messages newest first: age, RIC / capcode, type (`T` tone, `N` numeric,
   `A` alphanumeric, `B` binary), bit rate and text. Up / Down scroll, **Red**
   stops. The last 32 messages stay until power off.
-- Not yet tested on the radio. The decoders match multimon-ng on generated
-  POCSAG and FLEX signals, and FLEX 1600 on an off-air HackRF recording.
+- Tested on the radio on the bench (2026-12-24) with generated POCSAG and FLEX
+  signals at all speeds. The decoders also match multimon-ng on generated
+  signals, and FLEX 1600 on an off-air HackRF recording.
 
 ---
 

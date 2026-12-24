@@ -1193,8 +1193,7 @@ int _ui_tonePickFind(uint8_t kind, const char *digits)
     for (uint16_t p = _ui_tonePickStart(kind); p < _ui_tonePickEnd(kind);
          p++) {
         if (p < TP_DCS)
-            sniprintf(text, sizeof(text), "%u",
-                      ctcss_tone[p - TP_CTCSS] / 10);
+            sniprintf(text, sizeof(text), "%u", ctcss_tone[p - TP_CTCSS]);
 #ifdef CONFIG_DCS
         else
             sniprintf(text, sizeof(text), "%03o",

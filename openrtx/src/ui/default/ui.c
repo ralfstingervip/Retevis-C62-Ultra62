@@ -1819,7 +1819,8 @@ static bool _ui_drawDarkOverlay()
     return true;
 }
 #ifdef CONFIG_CHEDITS
-/* The memory channel loaded, as loaded, to see it changed */
+/* The memory channel loaded, as loaded, to see it changed; -1 when what is in
+ * use is not a stored channel (the VFO, or one put in another mode) */
 static int32_t editedIndex = -1;
 static channel_t editedChannel;
 #endif
@@ -1984,14 +1985,17 @@ static int _ui_fsm_loadChannel(int16_t channel_index, bool *sync_rtx)
 /**
  * A memory channel changed in the settings (width, power, tones) since it
  * was loaded: kept for the next time (core/chedits.h). A list channel's
- * edits are kept apart, a saved FM channel is saved again.
+ * edits are kept apart, a saved channel is saved again. Never what is not an
+ * edit of that channel: another mode, or the hops of the tools.
  */
 static void _ui_noteChannelEdit(void)
 {
-    bool memory = (state.ui_screen == MAIN_MEM)
-               || ((ui_state.last_main_state == MAIN_MEM)
-                   && (state.ui_screen != MAIN_VFO));
-    if(!memory || (editedIndex < 0)
+    // Memory mode loads its channel again when the VFO is left
+    if(state.ui_screen == MAIN_VFO)
+        editedIndex = -1;
+    if((editedIndex < 0) || (state.ui_screen == SPECTRUM)
+       || (state.ui_screen == RANGE_SCAN)
+       || (state.channel.mode != editedChannel.mode)
        || (state.channel.rx_frequency != editedChannel.rx_frequency)
        || (memcmp(&state.channel, &editedChannel, sizeof(channel_t)) == 0))
         return;
@@ -3160,7 +3164,8 @@ static bool _ui_ysfKeys(kbd_msg_t msg)
 
     if (msg.keys & KEY_ESC) {
         if (ysf_statusActive()) {
-            ysf_statusCallEnd(getTick(), true);
+            /* OpMode_YSF mutes the call, then ends it on the screen */
+            ysf_requestSkip();
             ysfSpeech_drop();
             return true;
         }
@@ -3425,6 +3430,12 @@ static void _ui_selfTestKey(kbd_msg_t msg)
     if(msg.keys == 0)
         return;
 
+    // A held key that changed page at its press does not change it again
+    static bool paged;
+    if(msg.long_press && paged)
+        return;
+    paged = false;
+
     if(page == SELFTEST_PAGE_KEYS)
     {
         ui_state.selftest_keys_seen |= msg.keys;
@@ -3454,10 +3465,12 @@ static void _ui_selfTestKey(kbd_msg_t msg)
         audio_setMicMonitor(false);
         _ui_menuBack(MENU_TOP);
     }
-    else if((msg.keys & KEY_HASH) && pageKey)
-        _ui_selfTestPage((page + 1) % SELFTEST_PAGES);
-    else if((msg.keys & KEY_STAR) && pageKey)
-        _ui_selfTestPage((page + SELFTEST_PAGES - 1) % SELFTEST_PAGES);
+    else if((msg.keys & (KEY_HASH | KEY_STAR)) && pageKey)
+    {
+        uint8_t step = (msg.keys & KEY_HASH) ? 1 : SELFTEST_PAGES - 1;
+        _ui_selfTestPage((page + step) % SELFTEST_PAGES);
+        paged = !msg.long_press;
+    }
     else if(keysPage || msg.long_press)
         return;
     else if(msg.keys & (KEY_UP | KNOB_LEFT))
@@ -3544,7 +3557,8 @@ static void _ui_tonePickList(uint8_t kind)
  * list (Off is used at once), 1 to 3 open CTCSS, DCS and DCS inverted
  * straight away. In a list: up and down move one, * cycles kind, # applies
  * to both TX & RX (TSQ), numbers jump to the tone or code starting with them
- * (885 for 88.5, 023 for D023), green picks, red back to the kinds.
+ * (885 for 88.5, 2541 for 254.1, 023 for D023; one that no tone goes on with
+ * starts again), green picks, red back to the kinds.
  */
 static void _ui_tonePickKey(kbd_msg_t msg, bool *sync_rtx)
 {
@@ -3598,6 +3612,12 @@ static void _ui_tonePickKey(kbd_msg_t msg, bool *sync_rtx)
         ui_state.tone_pick_digits[n + 1] = '\0';
         ui_state.tone_pick_tick = now;
         int found = _ui_tonePickFind(kind, ui_state.tone_pick_digits);
+        if((found < 0) && (n > 0))
+        {
+            ui_state.tone_pick_digits[0] = ui_state.tone_pick_digits[n];
+            ui_state.tone_pick_digits[1] = '\0';
+            found = _ui_tonePickFind(kind, ui_state.tone_pick_digits);
+        }
         if(found >= 0)
             ui_state.tone_pick_pos = (uint16_t)found;
         return;
@@ -5268,6 +5288,24 @@ bool ui_dwActive(void)
     return ui_state.dw_active;
 }
 
+bool ui_pttToMain(void)
+{
+    bool stays = (state.ui_screen == MAIN_VFO)
+              || (state.ui_screen == MAIN_MEM) || (state.ui_screen == LOW_BAT);
+    #ifdef CONFIG_BCAST_FM
+    stays = stays || (state.ui_screen == BCAST_FM);
+    #endif
+    #ifdef CONFIG_SELFTEST
+    // It shows the PTT
+    stays = stays || (state.ui_screen == SELF_TEST);
+    #endif
+    #ifdef CONFIG_PAGER
+    // Receive only: PTT does nothing while the pager runs
+    stays = stays || (state.ui_screen == PAGER_LOG);
+    #endif
+    return !stays;
+}
+
 static void _ui_dwRestore(bool *sync_rtx)
 {
     if(!ui_state.dw_active)
@@ -6751,6 +6789,11 @@ static void _ui_setMode(uint8_t next, bool *sync_rtx,
 {
     menuSelOfScreen[MENU_SETTINGS] = 0;
     state.reverse = false;
+    #ifdef CONFIG_CHEDITS
+    // The memory channel put in another mode is not that channel any more: it
+    // stays as stored. One loaded for the new mode sets this again.
+    editedIndex = -1;
+    #endif
     #ifdef UI_MEMORY_BY_MODE
     if(_ui_fsm_toModePlace(state.channel.mode, next, sync_rtx))
     {
@@ -6956,6 +6999,9 @@ static void _ui_takeModeRequest(bool txOngoing, bool *sync_rtx)
     requestedMode = -1;
     if(txOngoing || (rtx_getCurrentStatus().opStatus == TX))
         return;
+    // The channel in use back first: the tools would put it back later, over
+    // the new mode's
+    _ui_leaveToolsForMode(sync_rtx);
     if((state.ui_screen != MAIN_VFO) && (state.ui_screen != MAIN_MEM))
     {
         state.ui_screen = (ui_state.last_main_state == MAIN_MEM) ? MAIN_MEM
@@ -8252,6 +8298,7 @@ static void _ui_afterZoneSave(int prevSlot, uint16_t savedSlot, bool *sync_rtx)
     _ui_memoryIndicesInvalidate();
 #endif
 #ifdef CONFIG_CHEDITS
+    bool stored = (editedIndex >= 0);
     editedIndex = -1;
 #endif
     if(prevSlot < 0)
@@ -8273,7 +8320,7 @@ static void _ui_afterZoneSave(int prevSlot, uint16_t savedSlot, bool *sync_rtx)
         state.channel_index = (uint16_t)newIdx;
         state.channel_number = _ui_numberInMode(newIdx, state.channel.mode);
 #ifdef CONFIG_CHEDITS
-        editedIndex = newIdx;
+        editedIndex = stored ? newIdx : -1;
         editedChannel = state.channel;
 #endif
         state.settings.memChannel = (uint16_t)(newIdx + 1);
@@ -8284,7 +8331,7 @@ static void _ui_afterZoneSave(int prevSlot, uint16_t savedSlot, bool *sync_rtx)
     else
     {
 #ifdef CONFIG_CHEDITS
-        editedIndex = newIdx;
+        editedIndex = stored ? newIdx : -1;
         editedChannel = state.channel;
 #endif
     }
@@ -8882,6 +8929,7 @@ static void _ui_cheditActionKeys(kbd_msg_t msg, bool *sync_rtx)
                         ((uint8_t)(slot / MEMCH_ZONE_SLOTS) == memch_zone());
 #ifdef CONFIG_CHEDITS
                     chedits_cancelSaved(slot);
+                    bool stored = (editedIndex >= 0);
                     editedIndex = -1;
 #endif
                     if(memch_delete(slot) == 0)
@@ -8904,7 +8952,7 @@ static void _ui_cheditActionKeys(kbd_msg_t msg, bool *sync_rtx)
                                     state.channel_number = _ui_numberInMode(
                                         newIdx, state.channel.mode);
 #ifdef CONFIG_CHEDITS
-                                    editedIndex = newIdx;
+                                    editedIndex = stored ? newIdx : -1;
                                     editedChannel = state.channel;
 #endif
                                     state.settings.memChannel =
@@ -9641,6 +9689,10 @@ static bool _ui_menuNumberKey(kbd_msg_t msg, bool *sync_rtx)
     return true;
 }
 
+/* The low battery screen comes at 0 %, and goes at this charge (%): the step
+ * by which state_task() lets it rise when not charging */
+#define LOW_BAT_LEAVE 5
+
 void ui_updateFSM(bool *sync_rtx)
 {
     // Clear expired toast and trigger a redraw even when the UI is idle
@@ -9679,10 +9731,25 @@ void ui_updateFSM(bool *sync_rtx)
        && ui_state.dw_active)
         _ui_dwRestore(sync_rtx);
 #if !defined(PLATFORM_TTWRPLUS)
-    // APRS transmits without PTT
+    // APRS transmits without PTT. While charging, the charge has no hysteresis
+    // of its own: the screen stays below LOW_BAT_LEAVE
     if ((!state.emergency) && (!txOngoing)
-        && (rtx_getCurrentStatus().opStatus != TX) && (state.charge <= 0))
+        && (rtx_getCurrentStatus().opStatus != TX)
+        && ((state.charge == 0)
+            || ((state.ui_screen == LOW_BAT)
+                && (state.charge < LOW_BAT_LEAVE))))
     {
+        if(state.ui_screen != LOW_BAT)
+        {
+            // Where to go back to
+            if(state.ui_screen == MAIN_MEM)
+                ui_state.last_main_state = MAIN_MEM;
+            else if((state.ui_screen == MAIN_VFO)
+                    || (state.ui_screen == MAIN_VFO_INPUT))
+                ui_state.last_main_state = MAIN_VFO;
+            // No transmission on this screen
+            *sync_rtx = true;
+        }
         state.ui_screen = LOW_BAT;
         if(event.type == EVENT_KBD)
         {
@@ -9764,25 +9831,16 @@ void ui_updateFSM(bool *sync_rtx)
         macro_menu = false;
     }
 
-    // PTT on any other screen (menus, lists, settings): back to the main
-    // screen, transmit allowed. Not in the self test, which shows PTT
-    bool onMain = (state.ui_screen == MAIN_VFO) || (state.ui_screen == MAIN_MEM);
-    #ifdef CONFIG_BCAST_FM
-    onMain = onMain || (state.ui_screen == BCAST_FM);
-    #endif
-    #ifdef CONFIG_SELFTEST
-    onMain = onMain || (state.ui_screen == SELF_TEST);
-    #endif
-    #ifdef CONFIG_PAGER
-    // Receive only: PTT does nothing while the pager runs
-    onMain = onMain || (state.ui_screen == PAGER_LOG);
-    #endif
-    if(txOngoing && !onMain && (state.ui_screen != LOW_BAT))
+    // PTT on any other screen (menus, lists, settings), or the battery charged
+    // again: back to the main screen, transmit allowed
+    if((txOngoing && ui_pttToMain())
+       || ((state.ui_screen == LOW_BAT) && (state.charge >= LOW_BAT_LEAVE)))
     {
         state.ui_screen = (ui_state.last_main_state == MAIN_MEM) ? MAIN_MEM
                                                                  : MAIN_VFO;
         ui_state.edit_mode = false;
         macro_menu = false;
+        macro_latched = false;
         state.txDisable = false;
         *sync_rtx = true;
     }
@@ -9886,6 +9944,9 @@ void ui_updateFSM(bool *sync_rtx)
         if(state.ui_screen == SELF_TEST)
         {
             _ui_selfTestKey(msg);
+            // Left: the menu's TX lock, not the self test's (ui_pttToMain())
+            if(state.ui_screen != SELF_TEST)
+                *sync_rtx = true;
             return;
         }
 #endif
@@ -11611,6 +11672,7 @@ void ui_updateFSM(bool *sync_rtx)
 #ifdef CONFIG_SELFTEST
                         case M_SELF_TEST:
                             _ui_selfTestOpen();
+                            *sync_rtx = true; // As when it is left
                             break;
 #endif
                         case M_ABOUT:
@@ -13273,6 +13335,11 @@ bool ui_updateGUI()
     if(redraw_needed == false)
         return false;
 
+    // Drawing is the slow part: first the events waiting, one per call of
+    // ui_updateFSM(), so that keys do not wait for a frame each
+    if(evQueue_wrPos != evQueue_rdPos)
+        return false;
+
     if(!layout_ready)
     {
         _ui_calculateLayout(&layout);
@@ -13556,6 +13623,17 @@ bool ui_updateGUI()
 bool ui_pushEvent(const uint8_t type, const uint32_t data)
 {
     uint8_t newHead = (evQueue_wrPos + 1) % MAX_NUM_EVENTS;
+
+    // Status events and key repeats come at a fixed rate, and add nothing to
+    // two events still waiting: one of each, which may come together. Queued,
+    // they filled the queue when a frame took longer than 100 ms (TETRA without
+    // a signal), and no key got in
+    kbd_msg_t msg;
+    msg.value = data;
+    uint8_t waiting = (evQueue_wrPos + MAX_NUM_EVENTS - evQueue_rdPos)
+                    % MAX_NUM_EVENTS;
+    if((waiting >= 2) && ((type == EVENT_STATUS) || msg.repeat))
+        return true;
 
     // Queue is full
     if(newHead == evQueue_rdPos) return false;

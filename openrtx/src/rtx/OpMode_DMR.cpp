@@ -273,11 +273,6 @@ static bool emergencyAlerted[3];
 /* Incoming private call alert sounded, for each timeslot */
 static bool privAlerted[3];
 
-/* Private-call reply window (DMR-11): 10 s after receiving a private call */
-#define PRIV_REPLY_MS 10000LL
-static uint32_t privRxSrc;
-static long long privRxTick;
-
 /* Repeater/BS frequency ring (DMR-01): 4 entries, 10 min TTL, persists across reset */
 #define BS_RING_SIZE 4u
 #define BS_TTL_MS    (10LL * 60LL * 1000LL)
@@ -348,8 +343,6 @@ static void callSeen(const struct dmrEvent *ev)
 
     uint32_t myId = state.settings.dmrTxId;
     if (c->ids && !c->group && myId != 0u && c->dst == myId) {
-        privRxSrc = c->src;
-        privRxTick = getTick();
         if (!privAlerted[c->slot]) {
             privAlerted[c->slot] = true;
             DLOG("dmr TS%u private call from %lu", c->slot,
@@ -476,7 +469,6 @@ OpMode_DMR::~OpMode_DMR()
 void OpMode_DMR::reset()
 {
     settle = SETTLE_SAMPLES;
-    privRxSrc = 0u;
     dmrLink_reset(&receiver);
     dmrStatus_reset(freq);
 #ifdef CONFIG_TETRA_LOG
@@ -724,6 +716,8 @@ static bool txWanted(const rtxStatus_t *rtx)
         return false;
 
     if (rtx->txDisable != 0u) {
+        if (rtx->txMenuLock != 0u)
+            return false; /* The UI is about to leave the menu */
         txFailed = true;
         rtx_setTxRefuse(TX_REFUSE_RX_ONLY);
         dmrTxBonk();
@@ -821,8 +815,12 @@ void dmrTxTalkPermit(uint8_t style)
 }
 #endif
 
-/** Start a call: the transmitter on, the modulator's output stream open */
-static bool txBegin(const rtxStatus_t *rtx)
+/**
+ * Start a call: the transmitter on, the modulator's output stream open.
+ *
+ * @param replyTo: the radio called back, 0 for the channel's own call.
+ */
+static bool txBegin(const rtxStatus_t *rtx, uint32_t replyTo)
 {
     float dc = 0;
     for (size_t i = 0; i < M17::rrc_taps_48k.size(); i += DMR_MOD_SPS)
@@ -836,11 +834,10 @@ static bool txBegin(const rtxStatus_t *rtx)
 
     struct dmrStatus st;
     dmr_getStatus(&st);
-    long long now = getTick();
 
-    if (privRxSrc != 0u && (now - privRxTick) < PRIV_REPLY_MS) {
+    if (replyTo != 0u) {
         txCall.group = false;
-        txCall.dst = privRxSrc;
+        txCall.dst = replyTo;
     } else {
         txCall.dst = dmrTx_chTalkgroup(&state.channel);
         txCall.group = !dmrTx_chPrivate(&state.channel);
@@ -893,11 +890,11 @@ static bool txBegin(const rtxStatus_t *rtx)
     txIdle = outputStream_getIdleBuffer(txStream);
     if (txIdle == NULL)
         return false;
-    DLOG("dmr tx on %lu.%05lu: TG %lu from %lu, CC%u, %s",
+    DLOG("dmr tx on %lu.%05lu: %s %lu from %lu, CC%u, %s",
          (unsigned long)(rtx->txFrequency / 1000000),
          (unsigned long)(rtx->txFrequency % 1000000 / 10),
-         (unsigned long)txCall.dst, (unsigned long)txCall.src, txCc,
-         voice ? "speech" : "silence");
+         txCall.group ? "TG" : "to", (unsigned long)txCall.dst,
+         (unsigned long)txCall.src, txCc, voice ? "speech" : "silence");
     if (txEncrypted)
         DLOG("dmr tx encrypted: Enhanced Privacy, key ID %u, MI %08lx", txKeyId,
              (unsigned long)txMi);
@@ -1059,13 +1056,14 @@ void OpMode_DMR::update(rtxStatus_t *const rtx, const bool newCfg)
             }
             if (startTx) {
                 startTx = false;
+                uint32_t replyTo = dmrStatus_startReply(getTick());
 #ifdef CONFIG_ROGER_BEEP
                 /* Not for VOX: it would delay the start of what is said */
                 if (txByPtt)
                     playTalkPermit(state.settings.talkPermit);
 #endif
                 platform_ledOn(RED);
-                if (!txBegin(rtx)) {
+                if (!txBegin(rtx, replyTo)) {
                     DLOG("dmr tx: no output stream");
                     txFailed = true;
                     txEnd();

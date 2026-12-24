@@ -1459,6 +1459,56 @@ airband_vfo_test = executable('airband_vfo_test',
                               sources : unit_test_src + ['tests/unit/airband_vfo.cpp'],
                               kwargs  : unit_test_opts)
 
+ui_keys_test = executable('ui_keys_test',
+                          sources : unit_test_src + ['tests/unit/ui_keys.cpp'],
+                          kwargs  : unit_test_opts)
+
+# Memory mode, with every mode of the C62 but TETRA (libtetra)
+memory_mode_args = ['-DCONFIG_MEMCH', '-DCONFIG_CHEDITS', '-DCONFIG_SCAN',
+                    '-DCONFIG_SPECTRUM', '-DCONFIG_UI_FM_SCREEN',
+                    '-DCONFIG_DMR_RX', '-DCONFIG_NXDN_RX', '-DCONFIG_P25',
+                    '-DCONFIG_YSF', '-DCONFIG_DSTAR']
+memory_mode_test = executable('memory_mode_test',
+                              sources : unit_test_src +
+                                        ['openrtx/src/core/chedits.c',
+                                         'openrtx/src/protocols/DMR/DmrFec.c',
+                                         'openrtx/src/protocols/DMR/DmrDemod.c',
+                                         'openrtx/src/protocols/DMR/DmrLink.c',
+                                         'openrtx/src/protocols/DMR/DmrStatus.c',
+                                         'openrtx/src/protocols/DMR/DmrVoice.c',
+                                         'openrtx/src/protocols/DMR/DmrSpeech.c',
+                                         'openrtx/src/protocols/DMR/DmrCrypt.c',
+                                         'openrtx/src/protocols/NXDN/NxdnDemod.c',
+                                         'openrtx/src/protocols/NXDN/NxdnCoding.c',
+                                         'openrtx/src/protocols/NXDN/NxdnLink.c',
+                                         'openrtx/src/protocols/NXDN/NxdnStatus.c',
+                                         'openrtx/src/protocols/NXDN/NxdnTrunk.c',
+                                         'openrtx/src/rtx/OpMode_DMR.cpp',
+                                         'openrtx/src/rtx/OpMode_NXDN.cpp',
+                                         'tests/unit/memory_mode.cpp'],
+                              kwargs  : unit_test_opts + {
+                                  'c_args'   : linux_c_args + memory_mode_args,
+                                  'cpp_args' : linux_cpp_args + memory_mode_args})
+
+bk4819_ctcss_test = executable('bk4819_ctcss_test',
+                               sources : ['openrtx/src/core/cps.c',
+                                          'platform/drivers/baseband/BK4819.c',
+                                          'tests/unit/bk4819_ctcss.cpp'],
+                               kwargs  : unit_test_opts)
+
+# The C62's radio driver, included by its test
+radio_c62_args = linux_cpp_args + ['-DCONFIG_DMR_TX', '-DCONFIG_NXDN_TX',
+                                   '-DCONFIG_P25_TX', '-DCONFIG_YSF_TX',
+                                   '-DCONFIG_DSTAR_TX']
+radio_c62_test = executable('radio_c62_test',
+                            sources : ['openrtx/src/core/cps.c',
+                                       'platform/drivers/baseband/BK4819.c',
+                                       'tests/unit/radio_c62.cpp'],
+                            kwargs  : unit_test_opts + {
+                                'include_directories' :
+                                    ['tests/unit/c62_stub'] + linux_inc,
+                                'cpp_args' : radio_c62_args})
+
 tetra_calls_test = executable('tetra_calls_test',
                               sources : ['openrtx/src/protocols/TETRA/TetraCalls.c',
                                          'tests/unit/tetra_calls.cpp'],
@@ -1490,7 +1540,9 @@ dmr_rx_test = executable('dmr_rx_test',
                                     'openrtx/src/protocols/DMR/DmrMod.c',
                                     'openrtx/src/protocols/DMR/DmrCrypt.c',
                                     'tests/unit/dmr_rx.cpp'],
-                         kwargs  : unit_test_opts)
+                         kwargs  : unit_test_opts + {
+                             'c_args'   : linux_c_args + ['-DCONFIG_DMR_RX'],
+                             'cpp_args' : linux_cpp_args + ['-DCONFIG_DMR_RX']})
 
 # NXDN receiver: coding, physical and link layers, with a simulated
 # transmitter
@@ -1597,6 +1649,10 @@ test('CPS Builtin Image Test', cps_builtin_image_test,
 test('Memory Zones Test',    memch_test)
 test('Airband Test',         airband_test)
 test('Airband VFO Test',     airband_vfo_test)
+test('UI Keys and PTT Test', ui_keys_test)
+test('Memory Mode Test',     memory_mode_test)
+test('BK4819 CTCSS Test',    bk4819_ctcss_test)
+test('C62 Radio Test',       radio_c62_test)
 test('TETRA Calls Test',     tetra_calls_test)
 test('TETRA Roam Test',      tetra_roam_test)
 test('Startup Sound Test',   startup_sound_test)
