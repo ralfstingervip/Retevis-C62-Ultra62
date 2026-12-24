@@ -225,7 +225,7 @@ static const struct {
  * YSF TX deviation: C4FM's outer symbols are +-2700 Hz, its samples cannot be
  * larger (OpMode_YSF.cpp). Bits 11:0 are a logarithmic gain: every 256 counts
  * double the deviation. Measured on the C62: 0x582, as in the other modes,
- * gives 1965 Hz, and 0x791 four times that. If this value measures d Hz, add
+ * gives 1965 Hz, 0x5f7 2547 Hz, and 0x791 6840 Hz. To correct from d Hz, add
  * 256 * log2(2700 / d). Bit 12 turns the deviation on.
  */
 #define C62_YSF_TX_REG40 0x15f7

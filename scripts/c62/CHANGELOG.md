@@ -19,6 +19,7 @@ All notable releases of **Ultra 62** firmware and Web Tools for the Retevis C62.
   menus, zones and scans. **Not tested on the radio:** airband audio (there
   was no signal to hear), M17 transmit and the microphone noise gate (both need
   the radio's own microphone), the time-out timer and the low battery screen.
+  The No-Voice build was not flashed.
 
 **Update from v2.5.0 if you use memory mode:** v2.5.0 can overwrite saved
 channels (see below).
@@ -56,7 +57,7 @@ channels (see below).
   - **Red** during a call also stops its sound.
   - A transmit DG-ID that differs from the receive one shows as a yellow **DG**
     badge.
-  - Transmit deviation raised from 1965 Hz to the standard 2700 Hz.
+  - Transmit deviation raised from 1965 Hz to 2550 Hz (standard: 2700 Hz).
 - **Self test:** holding `#` or `*` moves one page, not two.
 - **Info:** **Used heap** shows the real value, not always 0.
 - **TETRA log:** the `signal` line is no longer cut before the `cpu` time, which
@@ -104,6 +105,8 @@ channels (see below).
 ### Known Limits
 - **TETRA without a signal:** the screen refreshes slowly while the radio looks
   for one.
+- **Range scan** does not show a CTCSS tone of 254.1 Hz. Tone squelch on 254.1 Hz
+  works.
 
 ### Credits
 - From or based on [Super62](https://github.com/jkzh0u/Super62) by jkzh0u: the
